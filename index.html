@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المتجر</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--ink:#14231f;--mute:#5d6f69;--main:#0d6b57;--hot:#f2b705;--line:#dde5e2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif}
+header,footer{background:var(--main);color:#fff;padding:12px 16px}
+header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;z-index:2}
+.logo{display:flex;gap:8px;align-items:center;font-weight:800;font-size:22px}
+button{font:600 15px Cairo,Tahoma;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:var(--hot);color:#14231f}
+button:disabled{opacity:.5}
+main{max-width:1000px;margin:auto;padding:16px;min-height:70vh}
+input,textarea,select{width:100%;font:inherit;padding:10px;margin:4px 0;border:1px solid var(--line);border-radius:8px;background:#fff}
+#cats{display:flex;gap:8px;overflow-x:auto;padding:8px 0}
+#cats button{background:var(--card);border:1px solid var(--line);white-space:nowrap}
+#cats button.on{background:var(--main);color:#fff}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column}
+.p img,.ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#e8eeec}
+.p h3{margin:8px 0 0;font-size:16px}.p p{margin:0;color:var(--mute);font-size:13px;flex:1}
+dialog{width:min(480px,94vw);border:0;border-radius:14px;padding:18px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.pay{background:#fff7db;border-radius:8px;padding:10px;margin:8px 0}
+footer{text-align:center;font-size:14px}footer a{color:#fff}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 11h22l-2 17H7z" fill="#f2b705"/><path d="M11 13V9a5 5 0 0 1 10 0v4" fill="none" stroke="#fff" stroke-width="2.5"/></svg><span id="name"></span></div>
+ <button id="openCart" aria-label="السلة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle"><path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg> <b id="count">0</b></button>
+</header>
+<main>
+ <input id="q" placeholder="ابحث عن منتج">
+ <div id="cats"></div>
+ <p id="msg">جاري تحميل المنتجات…</p>
+ <div id="grid"></div>
+</main>
+<footer><p>للتواصل والدعم: <a id="wa">واتساب</a></p><p>الاستبدال والاسترجاع متاح حسب سياسة كل منتج، تواصل معنا برقم طلبك.</p></footer>
+
+<dialog id="cart">
+ <div class="row"><b>سلة المشتريات</b><button type="button" id="close">إغلاق</button></div>
+ <div id="items"></div>
+ <form id="order">
+  <input name="name" placeholder="الاسم بالكامل" required>
+  <input name="phone" placeholder="رقم الموبايل" inputmode="tel" pattern="01[0-9]{9}" title="11 رقم يبدأ بـ 01" required>
+  <input name="gov" placeholder="المحافظة" required>
+  <textarea name="address" placeholder="العنوان بالتفصيل" required></textarea>
+  <input name="location" placeholder="رابط الموقع على الخريطة (اختياري)">
+  <button type="button" id="gps">استخدم موقعي الحالي</button>
+  <select name="method"><option>InstaPay</option><option>فودافون كاش</option></select>
+  <div class="pay" id="pay"></div>
+  <input name="sender" placeholder="الرقم أو الحساب اللي حولت منه" required>
+  <input name="ref" placeholder="رقم العملية من رسالة التأكيد" required>
+  <button id="send">تأكيد الطلب</button>
+ </form>
+</dialog>
+
+<script>
+// ====== عدّل هنا ======
+const CONFIG={
+ api:"",                       // رابط Apps Script
+ name:"سوقنا",
+ instapay:"yourname@instapay",
+ vodafone:"01000000000",
+ whatsapp:"201000000000"
+};
+// ======================
+const $=id=>document.getElementById(id), f=$("order");
+const demo=[{id:"1",name:"تيشيرت قطن (تجريبي)",category:"ملابس",price:250,shipping:50,desc:"مقاسات M إلى XL",image:"",merchant:"a"},
+{id:"2",name:"خلاط (تجريبي)",category:"أدوات منزلية",price:900,shipping:70,desc:"ضمان سنة",image:"",merchant:"b"}];
+let products=[],cat="الكل",cart={};
+try{cart=JSON.parse(localStorage.cart||"{}")}catch(e){}
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const find=id=>products.find(p=>p.id===id);
+
+function show(){
+ $("cats").replaceChildren(...["الكل",...new Set(products.map(p=>p.category))].map(c=>{const b=el("button",c,c===cat?"on":"");b.onclick=()=>{cat=c;show()};return b}));
+ const list=products.filter(p=>(cat==="الكل"||p.category===cat)&&p.name.includes($("q").value.trim()));
+ $("grid").replaceChildren(...list.map(p=>{
+  const d=el("div",null,"p");
+  let pic=el("div",null,"ph");
+  if(/^https:\/\//.test(p.image)){pic=el("img");pic.src=p.image;pic.alt=p.name}
+  const b=el("button","أضف للسلة");b.onclick=()=>add(p.id,1);
+  d.append(pic,el("h3",p.name),el("p",p.desc),el("b",p.price+" ج.م"),el("small","الشحن: "+p.shipping+" ج.م"),b);
+  return d}));
+ $("msg").textContent=list.length?"":"لا توجد منتجات هنا حالياً";
+}
+function add(id,n){cart[id]=Math.min((cart[id]||0)+n,20);if(cart[id]<1)delete cart[id];draw()}
+function draw(){
+ let sum=0,count=0;const ship={},rows=[];
+ for(const id in cart){
+  const p=find(id);if(!p){delete cart[id];continue}
+  sum+=p.price*cart[id];count+=cart[id];ship[p.merchant]=Math.max(ship[p.merchant]||0,p.shipping);
+  const r=el("div",null,"row"),c=el("span"),plus=el("button","+"),minus=el("button","−");
+  plus.type=minus.type="button";plus.onclick=()=>add(id,1);minus.onclick=()=>add(id,-1);
+  c.append(plus," "+cart[id]+" ",minus);r.append(el("span",p.name),c);rows.push(r);
+ }
+ const s=Object.values(ship).reduce((a,b)=>a+b,0),total=sum+s;
+ rows.push(el("p",count?`المنتجات: ${sum} ج.م، الشحن: ${s} ج.م، الإجمالي: ${total} ج.م`:"السلة فارغة"));
+ $("items").replaceChildren(...rows);$("count").textContent=count;f.hidden=!count;
+ const m=f.method.value;
+ $("pay").textContent=`حوّل ${total} ج.م على ${m}: ${m==="InstaPay"?CONFIG.instapay:CONFIG.vodafone} ثم اكتب بيانات التحويل. يتأكد طلبك بعد مراجعة التحويل.`;
+ try{localStorage.cart=JSON.stringify(cart)}catch(e){}
+}
+f.method.onchange=draw;$("q").oninput=show;
+$("openCart").onclick=()=>$("cart").showModal();$("close").onclick=()=>$("cart").close();
+$("gps").onclick=()=>navigator.geolocation.getCurrentPosition(
+ p=>f.location.value=`https://maps.google.com/?q=${p.coords.latitude},${p.coords.longitude}`,
+ ()=>alert("تعذر تحديد الموقع، اكتب العنوان يدوياً"));
+f.onsubmit=async e=>{
+ e.preventDefault();
+ if(!CONFIG.api){alert("نسخة تجريبية: الطلب لن يُحفظ قبل ربط Apps Script");return}
+ $("send").disabled=true;
+ try{
+  const body={...Object.fromEntries(new FormData(f)),items:cart};
+  const r=await (await fetch(CONFIG.api,{method:"POST",body:JSON.stringify(body)})).json();
+  if(!r.ok)throw 0;
+  cart={};f.reset();draw();$("cart").close();
+  alert(`تم استلام طلبك رقم ${r.id}، الإجمالي ${r.total} ج.م`);
+ }catch(x){alert("لم نتأكد من وصول الطلب. لا تحوّل مرة أخرى، وتواصل معنا على واتساب.")}
+ $("send").disabled=false;
+};
+(async()=>{
+ document.title=$("name").textContent=CONFIG.name;$("wa").href="https://wa.me/"+CONFIG.whatsapp;
+ try{products=CONFIG.api?await (await fetch(CONFIG.api)).json():demo;show();draw()}
+ catch(e){$("msg").textContent="تعذر تحميل المنتجات، حدّث الصفحة"}
+})();
+</script>
+</body>
+</html>
